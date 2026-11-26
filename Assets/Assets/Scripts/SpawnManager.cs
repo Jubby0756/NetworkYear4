@@ -1,13 +1,14 @@
-using System.Collections.Generic;
 using UnityEngine;
+using System.Collections.Generic;
+
 
 public class SpawnManager : MonoBehaviour
 {
-    [Header("Spawn Settings")]
-    [SerializeField]
-    private Transform[] spawnPoints;
-
+    [SerializeField] private Transform[] spawnPoints;
     private readonly List<Transform> validSpawnPoints = new();
+
+
+
 
     private void Awake()
     {
@@ -20,11 +21,11 @@ public class SpawnManager : MonoBehaviour
 
         if (spawnPoints == null)
         {
-            Debug.LogWarning(
-                "SpawnManager: No spawn points configured.");
+            Debug.LogWarning("spawn manager-> no spawn points configured XXX");
             return;
         }
 
+        //cache valid spawn points so it wont have to check the whole array every time
         foreach (Transform spawnPoint in spawnPoints)
         {
             if (spawnPoint != null)
@@ -33,27 +34,26 @@ public class SpawnManager : MonoBehaviour
             }
         }
 
+        /*
         if (validSpawnPoints.Count == 0)
         {
-            Debug.LogWarning(
-                "SpawnManager: No valid spawn points available.");
+            Debug.LogWarning("spawn manager ------> NO VALID SPAWN POINTS");
         }
+        */
     }
 
     public Vector3 GetRandomSpawnPosition()
     {
+        //fall back to world origin if theres nowhere to spawn
         if (validSpawnPoints.Count == 0)
         {
             return Vector3.zero;
         }
 
-        int randomIndex =
-            Random.Range(0, validSpawnPoints.Count);
+        int randomIndex = Random.Range(0, validSpawnPoints.Count);
+        Transform selectedSpawnPoint = validSpawnPoints[randomIndex];
 
-        Transform selectedSpawnPoint =
-            validSpawnPoints[randomIndex];
-
-        // Handle a spawn point destroyed after caching.
+        //a spawn point might have been destroyed since i cached it
         if (selectedSpawnPoint == null)
         {
             CacheSpawnPoints();
@@ -63,11 +63,8 @@ public class SpawnManager : MonoBehaviour
                 return Vector3.zero;
             }
 
-            randomIndex =
-                Random.Range(0, validSpawnPoints.Count);
-
-            selectedSpawnPoint =
-                validSpawnPoints[randomIndex];
+            randomIndex = Random.Range(0, validSpawnPoints.Count);
+            selectedSpawnPoint = validSpawnPoints[randomIndex];
         }
 
         return selectedSpawnPoint.position;

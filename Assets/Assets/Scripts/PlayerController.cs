@@ -1,36 +1,30 @@
-
 using UnityEngine;
 using Unity.Netcode;
 using UnityEngine.InputSystem;
 
 [RequireComponent(typeof(Rigidbody2D))]
 [RequireComponent(typeof(PlayerNetworkData))]
+
 public class PlayerController : NetworkBehaviour
 {
-    [Header("Movement Settings")]
-    [SerializeField, Min(0f)]
-    private float moveSpeed = 5f;
-
-    [Header("Aiming Settings")]
+    [SerializeField, Min(0f)] private float moveSpeed = 5f;
     [SerializeField] private Transform playerVisual;
     [SerializeField] private float aimAngleOffset = 0f;
-
-    [Header("Network Optimisation")]
-    [SerializeField, Min(0.01f)]
-    private float aimUpdateInterval = 0.05f;
-
-    [SerializeField, Range(0f, 180f)]
-    private float aimChangeThreshold = 2f;
-
-    [SerializeField, Min(0.01f)]
-    private float movementRefreshInterval = 0.1f;
-
-    [SerializeField, Min(0.1f)]
-    private float movementTimeout = 0.5f;
+    [SerializeField, Min(0.01f)] private float aimUpdateInterval = 0.05f;
+    [SerializeField, Range(0f, 180f)] private float aimChangeThreshold = 2f;
+    [SerializeField, Min(0.01f)] private float movementRefreshInterval = 0.1f;
+    [SerializeField, Min(0.1f)] private float movementTimeout = 0.5f;
 
     private Rigidbody2D rb;
     private PlayerNetworkData playerData;
     private Camera playerCamera;
+    private NetworkGameManager gameManager;
+
+    //cant move or aim if dead or the round has ended
+    private bool CanControlPlayer =>
+        playerData.IsAlive.Value &&
+        gameManager != null &&
+        !gameManager.RoundFinished;
 
     private Vector2 movementInput;
     private Vector2 serverMovementInput;
@@ -40,7 +34,6 @@ public class PlayerController : NetworkBehaviour
     private float nextAimUpdateTime;
     private float nextMovementRefreshTime;
     private float lastServerMovementTime;
-
     private bool hasSentAim;
 
     private void Awake()
@@ -51,21 +44,19 @@ public class PlayerController : NetworkBehaviour
 
     public override void OnNetworkSpawn()
     {
+        //only simulate physics on server
         rb.simulated = IsServer;
+        gameManager = FindFirstObjectByType<NetworkGameManager>();
 
         ResetInputState();
-
-        playerData.FacingAngle.OnValueChanged +=
-            OnFacingAngleChanged;
-
+        playerData.FacingAngle.OnValueChanged += OnFacingAngleChanged;
         ApplyFacingAngle(playerData.FacingAngle.Value);
 
+        //camera should only follow player whose screen ur on
         if (IsOwner)
         {
             playerCamera = Camera.main;
-
-            CameraFollow cameraFollow =
-                FindFirstObjectByType<CameraFollow>();
+            CameraFollow cameraFollow = FindFirstObjectByType<CameraFollow>();
 
             if (cameraFollow != null)
             {
@@ -74,10 +65,10 @@ public class PlayerController : NetworkBehaviour
         }
     }
 
+
     public override void OnNetworkDespawn()
     {
-        playerData.FacingAngle.OnValueChanged -=
-            OnFacingAngleChanged;
+        playerData.FacingAngle.OnValueChanged -= OnFacingAngleChanged;
 
         ResetInputState();
 
@@ -94,16 +85,16 @@ public class PlayerController : NetworkBehaviour
         nextAimUpdateTime = 0f;
         nextMovementRefreshTime = 0f;
         lastServerMovementTime = Time.time;
-
         hasSentAim = false;
     }
 
     private void Update()
     {
+        //only read input for the player we actually control
         if (!IsSpawned || !IsOwner)
             return;
 
-        if (!playerData.IsAlive.Value)
+        if (!CanControlPlayer)
         {
             StopMovement();
             return;
@@ -114,6 +105,8 @@ public class PlayerController : NetworkBehaviour
         HandleAiming();
     }
 
+    //movement beloww
+
     private void ReadMovementInput()
     {
         if (Keyboard.current == null)
@@ -123,6 +116,7 @@ public class PlayerController : NetworkBehaviour
         }
 
         Vector2 direction = Vector2.zero;
+
 
         if (Keyboard.current.wKey.isPressed)
             direction.y += 1f;
@@ -136,29 +130,24 @@ public class PlayerController : NetworkBehaviour
         if (Keyboard.current.dKey.isPressed)
             direction.x += 1f;
 
-        movementInput = direction.normalized;
+        //stops diagonal movement being faster
+        movementInput = direction.normalized;//fixed
     }
 
     private void SendMovementIfNeeded()
     {
-        bool directionChanged =
-            movementInput != lastSentMovementInput;
+        bool directionChanged = movementInput != lastSentMovementInput;
 
-        // Refresh active movement so the server knows
-        // the player is still holding a movement key.
-        bool refreshDue =
-            movementInput != Vector2.zero &&
-            Time.time >= nextMovementRefreshTime;
+        //lets server know we're still holding a key
+        bool refreshDue = movementInput != Vector2.zero && Time.time >= nextMovementRefreshTime;
 
+        //noneed to send movement every frame
         if (!directionChanged && !refreshDue)
             return;
 
         SubmitMovementRpc(movementInput);
-
         lastSentMovementInput = movementInput;
-
-        nextMovementRefreshTime =
-            Time.time + movementRefreshInterval;
+        nextMovementRefreshTime = Time.time + movementRefreshInterval;
     }
 
     private void StopMovement()
@@ -169,135 +158,119 @@ public class PlayerController : NetworkBehaviour
             return;
 
         SubmitMovementRpc(Vector2.zero);
-
         lastSentMovementInput = Vector2.zero;
     }
 
     [Rpc(SendTo.Server)]
     private void SubmitMovementRpc(Vector2 direction)
     {
-        if (!IsSpawned || !IsServer ||
-            !playerData.IsAlive.Value)
+        if (!IsSpawned || !IsServer)
+            return;
+
+        if (!CanControlPlayer)
         {
             serverMovementInput = Vector2.zero;
             return;
         }
 
-        // Reject malformed input before using it
-        // in Rigidbody2D movement calculations.
-        if (!IsFinite(direction.x) ||
-            !IsFinite(direction.y))
+        //reject invalid values sent by the client
+        if (!IsFinite(direction.x) || !IsFinite(direction.y))
         {
             serverMovementInput = Vector2.zero;
             return;
         }
 
-        serverMovementInput =
-            Vector2.ClampMagnitude(direction, 1f);
-
+        //doesnt let cleints send a direction that makes them move faster
+        serverMovementInput = Vector2.ClampMagnitude(direction, 1f);
         lastServerMovementTime = Time.time;
     }
 
     [Rpc(SendTo.Server)]
     private void SubmitAimRpc(float angle)
     {
-        if (!IsSpawned || !IsServer ||
-            !playerData.IsAlive.Value)
+        if (!IsSpawned || !IsServer || !CanControlPlayer)
             return;
 
         if (!IsFinite(angle))
             return;
 
-        playerData.FacingAngle.Value =
-            Mathf.Repeat(angle, 360f);
+        playerData.FacingAngle.Value = Mathf.Repeat(angle, 360f);
     }
 
     private static bool IsFinite(float value)
     {
-        return !float.IsNaN(value) &&
-               !float.IsInfinity(value);
+        return !float.IsNaN(value) && !float.IsInfinity(value);
     }
+
 
     private void FixedUpdate()
     {
         if (!IsSpawned || !IsServer)
             return;
 
-        if (!playerData.IsAlive.Value)
+        if (!CanControlPlayer)
         {
             serverMovementInput = Vector2.zero;
+            rb.linearVelocity = Vector2.zero;
             return;
         }
 
-        if (Time.time - lastServerMovementTime >
-            movementTimeout)
+        //stop moving if server hasnt received input for a while
+        if (Time.time - lastServerMovementTime > movementTimeout)
         {
             serverMovementInput = Vector2.zero;
         }
 
+        //lear any leftover velocity to prevent drifting
         if (serverMovementInput == Vector2.zero)
+        {
+            rb.linearVelocity = Vector2.zero;
             return;
+        }
 
-        Vector2 newPosition =
-            rb.position +
-            serverMovementInput *
-            moveSpeed *
-            Time.fixedDeltaTime;
+        Vector2 newPosition = rb.position +
+            serverMovementInput * moveSpeed * Time.fixedDeltaTime;
 
         rb.MovePosition(newPosition);
     }
 
+    //aiming nowww
+
     private void HandleAiming()
     {
-        if (playerVisual == null ||
-            playerCamera == null ||
-            Mouse.current == null)
+        if (playerVisual == null || playerCamera == null || Mouse.current == null)
             return;
 
-        Vector2 mousePosition =
-            Mouse.current.position.ReadValue();
+        Vector2 mousePosition = Mouse.current.position.ReadValue();
+        Vector3 mouseWorldPosition = playerCamera.ScreenToWorldPoint(mousePosition);
 
-        Vector3 mouseWorldPosition =
-            playerCamera.ScreenToWorldPoint(mousePosition);
+        Vector2 aimDirection = (Vector2)(mouseWorldPosition - transform.position);
 
-        Vector2 aimDirection =
-            (Vector2)(mouseWorldPosition - transform.position);
-
+        //ignore aiming if mouse is basically on top of player
         if (aimDirection.sqrMagnitude < 0.001f)
             return;
 
-        float angle =
-            Mathf.Atan2(aimDirection.y, aimDirection.x) *
-            Mathf.Rad2Deg;
-
-        // Immediate local feedback for the owning player.
+        float angle = Mathf.Atan2(aimDirection.y, aimDirection.x) * Mathf.Rad2Deg;
+        //rotate locally straight away instead of waiting for the server
         ApplyFacingAngle(angle);
 
-        float angleDifference = Mathf.Abs(
-            Mathf.DeltaAngle(lastSentAimAngle, angle)
-        );
+        float angleDifference = Mathf.Abs(Mathf.DeltaAngle(lastSentAimAngle, angle));
+        bool angleChanged = !hasSentAim || angleDifference >= aimChangeThreshold;
 
-        bool angleChanged =
-            !hasSentAim ||
-            angleDifference >= aimChangeThreshold;
-
-        if (!angleChanged ||
-            Time.time < nextAimUpdateTime)
+        //only send aim updates if the angle has changed enough and enough time has passed since the last update
+        if (!angleChanged || Time.time < nextAimUpdateTime)
             return;
 
         SubmitAimRpc(angle);
 
         lastSentAimAngle = angle;
-        nextAimUpdateTime =
-            Time.time + aimUpdateInterval;
-
+        nextAimUpdateTime = Time.time + aimUpdateInterval;
         hasSentAim = true;
     }
 
-    private void OnFacingAngleChanged(
-        float previousAngle,
-        float newAngle)
+    private void OnFacingAngleChanged(float previousAngle, float newAngle)
     {
+        //my own rotation is already handled locally
         if (!IsOwner)
         {
             ApplyFacingAngle(newAngle);
@@ -309,11 +282,6 @@ public class PlayerController : NetworkBehaviour
         if (playerVisual == null)
             return;
 
-        playerVisual.localRotation =
-            Quaternion.Euler(
-                0f,
-                0f,
-                angle + aimAngleOffset
-            );
+        playerVisual.localRotation = Quaternion.Euler(0f, 0f, angle + aimAngleOffset);
     }
 }
