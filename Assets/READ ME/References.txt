@@ -1,0 +1,26 @@
+REFERENCES
+
+-GCU labs ofc
+
+-all below from Unitys website
+|==================================|
+|   UNITY NETCODE FOR GAMEOBJECTS  |
+|   NETWORK VARIABLES              |
+|   REMOTE PROCEDURE CALLS (RPCs)  |
+|   UMITY RELAY                    |
+|   UNITY AUTHENTICATION           |
+|   UNITY SCRIPTABLE OBJECTS       |
+|   UNITY INPUT SYSTEM             |
+|   UNITY CODE OPTIMISATION        |
+|==================================|
+
+-client side prediction and reconciliation (gabrielgambetta.com)
+
+ -microsoft guid struct (learn.microsoft.com)
+ 
+ -cant remember the link to find my 3d art assets but 
+  decalring here i didnt draw them theyre taken from google
+ 
+ 
+ 
+

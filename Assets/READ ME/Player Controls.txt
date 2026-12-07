@@ -1,0 +1,31 @@
+PLAYER CONTROLS
+
+W -> move up
+a -> move left
+s -> move down
+d -> move right
+
+*use mouse movement to aim the weapon
+
+*left mouse click to fire the guns
+
+1 -> switch to pistol
+2 -> switch to SMG
+3 -> switch to shotgun
+
+e -> interact with doors to switch it from closed (red) to open (green)
+
+q -> activate shield
+[shift] -> activate dash
+f -> activate teleport
+
+
+MULTIPLAYER AND UI
+
+[tab] -> display scoreboard
+ 
+*click game chat with mouse to open and hit enter to send a message
+
+[esc] -> disconnect from the game
+
+r -> restart the round (host only)
