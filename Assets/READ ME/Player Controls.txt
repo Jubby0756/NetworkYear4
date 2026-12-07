@@ -19,6 +19,8 @@ q -> activate shield
 [shift] -> activate dash
 f -> activate teleport
 
+[space] -> ready up
+
 
 MULTIPLAYER AND UI
 
